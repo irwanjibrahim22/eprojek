@@ -1,0 +1,9 @@
+# Repositori ini awam: jangan sesekali muat naik data projek
+sandaran-*.json
+*.csv
+*.xls*
+*.doc*
+*.pdf
+*.xer
+*.mpp
+*.env
