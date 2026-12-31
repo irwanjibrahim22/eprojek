@@ -4086,11 +4086,11 @@ let akT='senarai',akData=[],akMesej='';
 function bukaAkaun(){akT='senarai';akMesej='';document.getElementById('overlayAkaun').classList.add('on');muatAkaun();}
 function tutupAkaun(){akMesej='';document.getElementById('akIsi').innerHTML='';document.getElementById('overlayAkaun').classList.remove('on');}
 async function muatAkaun(){
-  try{akData=await api('/rest/v1/akaun?select=*&order=peranan,nama');lukisAkaun();if(akT==='audit')await lukisAudit();}catch(e){document.getElementById('akIsi').innerHTML=`<div class="log-kosong">${esc(e.message)}</div>`;}
+  try{akData=await api('/rest/v1/akaun?select=*&order=peranan,nama');lukisAkaun();if(akT==='audit')await lukisAudit();else if(akT==='salinan')await lukisSalinan();}catch(e){document.getElementById('akIsi').innerHTML=`<div class="log-kosong">${esc(e.message)}</div>`;}
 }
 function tabAkaun(t){akT=t;akMesej='';muatAkaun();}
 function lukisAkaun(){
-  document.getElementById('akTab').innerHTML=[['senarai','Senarai akaun'],['kontraktor','Kontraktor projek'],['audit','Jejak perubahan']].map(([k,n])=>`<button class="${k===akT?'aktif':''}" onclick="tabAkaun('${k}')">${n}</button>`).join('');
+  document.getElementById('akTab').innerHTML=[['senarai','Senarai akaun'],['kontraktor','Kontraktor projek'],['salinan','Salinan harian'],['audit','Jejak perubahan']].map(([k,n])=>`<button class="${k===akT?'aktif':''}" onclick="tabAkaun('${k}')">${n}</button>`).join('');
   const el=document.getElementById('akIsi');
   if(akT==='senarai'){
     const kosong=PUSAT.filter(x=>!akData.some(a=>a.peranan==='penolong'&&a.aktif&&a.pusat===x));
@@ -4104,6 +4104,20 @@ function lukisAkaun(){
     const K=akData.filter(a=>a.peranan==='kontraktor'&&a.aktif);
     el.innerHTML=`<div class="info-proj">Setiap projek mempunyai satu akaun kontraktor sahaja. Akaun itu hanya nampak dan mengemas kini projek yang ditetapkan di sini.</div>${data.length?`<div class="kt-skrol"><table class="kt-tbl"><tr><th>Projek</th><th>Pusat</th><th>Akaun kontraktor</th></tr>${data.map(p=>`<tr><td><b>${esc(p.nama)}</b><br>${esc(p.kontraktor)}</td><td>${esc(pusatP(p))}</td><td><select class="filter" aria-label="Akaun kontraktor" onchange="tetapKontraktor('${p.id}',this)"><option value="">— tiada —</option>${K.map(a=>`<option value="${a.id}" ${awanKon.get(p.id)===a.id?'selected':''}>${esc(a.nama)} (${esc(a.emel)})</option>`).join('')}</select></td></tr>`).join('')}</table></div>`:'<div class="log-kosong">Belum ada projek.</div>'}`;
   }else el.innerHTML='<div class="log-kosong">Memuatkan…</div>';
+}
+async function lukisSalinan(){
+  const S=await api('/rest/v1/salinan?select=id,projek_id,tarikh,nama&order=tarikh.desc,id.desc'),m=new Map();
+  S.forEach(x=>{if(!m.has(x.projek_id))m.set(x.projek_id,[]);m.get(x.projek_id).push(x);});
+  const baris=[...m].map(([id,L])=>{const p=data.find(x=>x.id===id);return {id,L,p,nama:p?p.nama:L[0].nama};}).sort((a,b)=>(!!b.p-!!a.p)||String(a.nama).localeCompare(String(b.nama),'ms'));
+  document.getElementById('akIsi').innerHTML=`<div class="info-proj">Dibuat sendiri setiap malam bagi projek yang berubah, dan disimpan 30 hari. Setiap tarikh ialah keadaan projek pada akhir hari itu. Memulihkan satu projek tidak menjejaskan projek lain.</div>${baris.length?`<div class="kt-skrol"><table class="kt-tbl"><tr><th>Projek</th><th>Pulihkan ke keadaan</th><th></th></tr>${baris.map(b=>`<tr><td><b>${esc(b.nama)}</b>${b.p?`<br>${esc(pusatP(b.p))}`:'<br><span class="kr">Sudah dipadam</span>'}</td><td><select class="filter" aria-label="Tarikh salinan ${esc(b.nama)}">${b.L.map(x=>`<option value="${+x.id}">${fmtS(x.tarikh)}</option>`).join('')}</select></td><td><button class="lnk" onclick="pulihSalinan(this)">Pulihkan</button></td></tr>`).join('')}</table></div>`:'<div class="log-kosong">Belum ada salinan. Salinan pertama dibuat malam ini.</div>'}`;
+}
+async function pulihSalinan(btn){
+  const tr=btn.closest('tr'),sel=tr.querySelector('select'),nama=tr.querySelector('b').textContent;
+  if(adaBelumSimpan()){alert('Masih ada perubahan yang belum disimpan. Cuba sebentar lagi.');return;}
+  if(!confirm(`Pulihkan "${nama}" ke keadaan ${sel.selectedOptions[0].text}? Semua perubahan selepas tarikh itu, termasuk oleh Penolong Jurutera dan kontraktor, akan diganti. Keadaan sekarang disimpan sebagai salinan hari ini.`))return;
+  btn.disabled=true;
+  try{const id=await api('/rest/v1/rpc/pulih_salinan',{isi:{p_id:+sel.value}});await ambilSemula(id);await lukisSalinan();papToast(`"${nama}" dipulihkan.`);}
+  catch(e){alert(e.message);btn.disabled=false;}
 }
 async function lukisAudit(){
   const A=await api('/rest/v1/audit?select=masa,emel,peranan,tindakan,nama,medan&order=masa.desc&limit=200');
